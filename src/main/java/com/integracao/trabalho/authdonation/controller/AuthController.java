@@ -36,7 +36,24 @@ public class AuthController {
         this.usuarioService = usuarioService;
     }
 
+    @Operation(summary = "Login via HTTP Digest",
+            description = "Sem Authorization responde 401 com o desafio WWW-Authenticate. "
+                    + "Com um Authorization Digest válido devolve um JWT.")
+    @ApiResponse(responseCode = "200", description = "Autenticado; JWT emitido")
+    @ApiResponse(responseCode = "401", description = "Desafio Digest ou credenciais inválidas")
+    @PostMapping("/login")
+    public TokenResponse login(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+                               HttpServletRequest request) {
+        Usuario usuario = digestService.autenticar(authorization, request.getMethod(), uriDaRequisicao(request));
+        return jwtService.gerarToken(usuario);
+    }
 
+    @Operation(summary = "Cadastra um usuário DOADOR ou EMPRESA")
+    @PostMapping("/registro")
+    @ResponseStatus(HttpStatus.CREATED)
+    public UsuarioResponse registrar(@Valid @RequestBody RegistroUsuarioRequest request) {
+        return usuarioService.registrar(request);
+    }
 
     private static String uriDaRequisicao(HttpServletRequest request) {
         String query = request.getQueryString();
