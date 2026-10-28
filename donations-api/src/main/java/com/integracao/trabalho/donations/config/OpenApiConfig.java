@@ -33,7 +33,7 @@ public class OpenApiConfig {
                         .type(SecurityScheme.Type.HTTP)
                         .scheme("bearer")
                         .bearerFormat("JWT")
-                        .description("JWT RS256 emitido pela Auth API após autenticação HTTP Digest")))
+                        .description("JWT HS256 emitido pela Auth API após autenticação HTTP Digest")))
                 .addSecurityItem(new SecurityRequirement().addList(ESQUEMA));
     }
 }

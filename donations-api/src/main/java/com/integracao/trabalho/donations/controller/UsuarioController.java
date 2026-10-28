@@ -1,7 +1,6 @@
 package com.integracao.trabalho.donations.controller;
 
 import com.integracao.trabalho.donations.dto.UsuarioLogadoResponse;
-import com.integracao.trabalho.donations.security.ChavePublicaProvider;
 import com.integracao.trabalho.donations.security.Publico;
 import com.integracao.trabalho.donations.security.UsuarioAutenticado;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,12 +16,6 @@ import java.util.Map;
 @Tag(name = "Sessão")
 @RestController
 public class UsuarioController {
-
-    private final ChavePublicaProvider chavePublicaProvider;
-
-    public UsuarioController(ChavePublicaProvider chavePublicaProvider) {
-        this.chavePublicaProvider = chavePublicaProvider;
-    }
 
     @Operation(summary = "Quem sou eu: dados lidos do JWT e o que este perfil pode fazer")
     @GetMapping("/me")
@@ -46,7 +39,6 @@ public class UsuarioController {
         Map<String, Object> status = new LinkedHashMap<>();
         status.put("servico", "donations-api");
         status.put("status", "UP");
-        status.put("chavePublicaAuthApiCarregada", chavePublicaProvider.carregada());
         status.put("horario", Instant.now());
         return status;
     }
