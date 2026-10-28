@@ -13,6 +13,7 @@ import javax.crypto.SecretKey;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 
 /**
  * Gera e valida JWTs assinados com HMAC-SHA256. A mesma chave é configurada
@@ -22,6 +23,8 @@ import java.util.Date;
 public class JwtService {
 
     public static final String CLAIM_ROLE = "role";
+    public static final String CLAIM_USERNAME = "username";
+    public static final String CLAIM_EMAIL = "email";
 
     private final SecretKey chave;
     private final String issuer;
@@ -40,8 +43,11 @@ public class JwtService {
         Instant agora = Instant.now();
 
         String token = Jwts.builder()
+                .id(UUID.randomUUID().toString()) // jti: identifica o token para o logout
                 .subject(String.valueOf(usuario.getId()))
                 .claim(CLAIM_ROLE, usuario.getPerfil().getNome().name())
+                .claim(CLAIM_USERNAME, usuario.getUsername())
+                .claim(CLAIM_EMAIL, usuario.getEmail())
                 .issuer(issuer)
                 .issuedAt(Date.from(agora))
                 .expiration(Date.from(agora.plus(expiracao)))

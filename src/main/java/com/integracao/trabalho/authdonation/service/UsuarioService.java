@@ -52,4 +52,13 @@ public class UsuarioService {
                 new Usuario(request.username(), request.email(), ha1, realm, perfil));
         return UsuarioResponse.de(usuario);
     }
+
+    /** Usado pela Donations API para mostrar quem é o responsável por uma campanha. */
+    @Transactional(readOnly = true)
+    public UsuarioResponse buscarPorUsername(String username) {
+        return usuarioRepository.findByUsername(username)
+                .filter(Usuario::isAtivo)
+                .map(UsuarioResponse::de)
+                .orElseThrow(() -> new RegraNegocioException(HttpStatus.NOT_FOUND, "Usuário não encontrado: " + username));
+    }
 }
