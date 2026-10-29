@@ -1,5 +1,7 @@
 # Doa+ · Doações de itens com autenticação HTTP Digest
 
+![O caminho de uma requisição: o login Digest acontece uma vez e devolve um JWT; depois, cada requisição à Donations API leva o JWT, e a Donations API confere a sessão na Auth API](docs/fluxo-autenticacao.png)
+
 Sistema de **campanhas de doação de itens** (alimentos, roupas, material escolar...) formado por duas APIs REST em Spring Boot:
 
 ```
