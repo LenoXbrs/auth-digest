@@ -1,5 +1,10 @@
 -- Dados de demonstração. Os usernames precisam existir na Auth API
 -- (igreja.sao.jose e escola.esperanca = EMPRESA; maria.souza e joao.lima = DOADOR).
+-- Só insere se o banco ainda estiver vazio: os itens e doações usam os ids 1..4 das campanhas.
+
+DO $$
+BEGIN
+IF NOT EXISTS (SELECT 1 FROM campanhas) THEN
 
 INSERT INTO campanhas (titulo, descricao, categoria, status, empresa_username, local_entrega, horario_entrega) VALUES
     ('Cestas básicas de Natal',
@@ -42,3 +47,6 @@ INSERT INTO doacoes (item_id, doador_username, doador_nome, doador_telefone, qua
      '2026-10-12 14:30:00', '2026-10-13 08:10:00'),
     (8, 'maria.souza', 'Maria Souza', '85988887777', 12, NULL,           FALSE, 'CANCELADA',
      '2026-07-02 09:00:00', NULL);
+
+END IF;
+END $$;

@@ -16,4 +16,5 @@ FROM (VALUES
         ('maria.souza',      'maria.souza@email.exemplo',        'DOADOR'),
         ('joao.lima',        'joao.lima@email.exemplo',          'DOADOR')
      ) AS u (username, email, perfil)
-JOIN perfis p ON p.nome = u.perfil;
+JOIN perfis p ON p.nome = u.perfil
+ON CONFLICT DO NOTHING;
