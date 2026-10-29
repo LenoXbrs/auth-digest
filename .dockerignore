@@ -1,0 +1,6 @@
+target/
+donations-api/
+.git/
+.env
+.idea/
+.vscode/

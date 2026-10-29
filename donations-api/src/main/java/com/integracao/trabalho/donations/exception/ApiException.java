@@ -33,6 +33,6 @@ public class ApiException extends RuntimeException {
     }
 
     public static ApiException naoProcessavel(String mensagem) {
-        return new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, mensagem);
+        return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, mensagem);
     }
 }

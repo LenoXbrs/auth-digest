@@ -17,7 +17,8 @@ import java.util.stream.Collectors;
  * Roda antes de todo endpoint:
  * 1. Lê "Authorization: Bearer &lt;jwt&gt;" e valida o token (401 se ausente/ inválido/ expirado).
  * 2. Aplica rate limiting por usuário (429).
- * 3. Confere @PerfisPermitidos (403 se o perfil não puder acessar).
+ * 3. Pergunta à Auth API se a sessão continua aberta (401 depois de um logout).
+ * 4. Confere @PerfisPermitidos (403 se o perfil não puder acessar).
  * Exceções lançadas aqui são convertidas em JSON pelo GlobalExceptionHandler.
  */
 @Component
@@ -28,10 +29,13 @@ public class AutenticacaoInterceptor implements HandlerInterceptor {
 
     private final JwtValidador jwtValidador;
     private final RateLimiter rateLimiter;
+    private final VerificadorSessao verificadorSessao;
 
-    public AutenticacaoInterceptor(JwtValidador jwtValidador, RateLimiter rateLimiter) {
+    public AutenticacaoInterceptor(JwtValidador jwtValidador, RateLimiter rateLimiter,
+                                   VerificadorSessao verificadorSessao) {
         this.jwtValidador = jwtValidador;
         this.rateLimiter = rateLimiter;
+        this.verificadorSessao = verificadorSessao;
     }
 
     @Override
@@ -60,6 +64,7 @@ public class AutenticacaoInterceptor implements HandlerInterceptor {
         }
 
         rateLimiter.registrar("user:" + usuario.username());
+        verificadorSessao.verificar(usuario);
         request.setAttribute(ATRIBUTO_USUARIO, usuario);
 
         PerfisPermitidos permitidos = buscarAnotacao(metodo, PerfisPermitidos.class);

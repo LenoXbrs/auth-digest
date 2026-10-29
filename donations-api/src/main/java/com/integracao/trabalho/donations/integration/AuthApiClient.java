@@ -18,10 +18,11 @@ import java.util.Optional;
 /**
  * Cliente HTTP da Auth API (porta 8081), a API externa com que a Donations API se integra.
  * <ul>
- *   <li>Requisição 1: GET /auth/chave-publica — chave RSA para verificar a assinatura dos JWTs.</li>
- *   <li>Requisição 2: GET /auth/usuarios/{username} — dados (e-mail, perfil) da empresa responsável
+ *   <li>Requisição 1: GET /auth/sessao — confere se o token ainda vale (detecta logout).</li>
+ *   <li>Requisição 2: GET /auth/usuarios/{username} — e-mail e perfil da empresa responsável
  *       por uma campanha, combinados com os dados locais da campanha.</li>
  * </ul>
+ * As duas repassam o JWT de quem está chamando a Donations API.
  */
 @Component
 public class AuthApiClient {
@@ -29,11 +30,11 @@ public class AuthApiClient {
     private static final Logger log = LoggerFactory.getLogger(AuthApiClient.class);
 
     private final RestClient restClient;
-    private final String chavePublicaPath;
+    private final String sessaoPath;
     private final String usuariosPath;
 
     public AuthApiClient(@Value("${auth.api.url}") String authApiUrl,
-                         @Value("${auth.api.chave-publica-path}") String chavePublicaPath,
+                         @Value("${auth.api.sessao-path}") String sessaoPath,
                          @Value("${auth.api.usuarios-path}") String usuariosPath,
                          @Value("${integracao.timeout-ms}") long timeoutMs) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
@@ -43,24 +44,26 @@ public class AuthApiClient {
                 .baseUrl(authApiUrl)
                 .requestFactory(factory)
                 .build();
-        this.chavePublicaPath = chavePublicaPath;
+        this.sessaoPath = sessaoPath;
         this.usuariosPath = usuariosPath;
     }
 
-    public ChavePublicaResponse buscarChavePublica() {
+    /**
+     * @return true se a Auth API aceitar o token (200); false se recusar (401)
+     * @throws IntegracaoExternaException se a Auth API estiver fora do ar ou responder outro erro
+     */
+    public boolean sessaoAtiva(String token) {
         try {
-            log.info("Buscando chave pública na Auth API ({})", chavePublicaPath);
-            ChavePublicaResponse resposta = restClient.get()
-                    .uri(chavePublicaPath)
+            restClient.get()
+                    .uri(sessaoPath)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                     .retrieve()
-                    .body(ChavePublicaResponse.class);
-            if (resposta == null || resposta.chave() == null || resposta.chave().isBlank()) {
-                throw new IntegracaoExternaException("Auth API", "Auth API respondeu sem chave pública", null);
-            }
-            return resposta;
+                    .toBodilessEntity();
+            return true;
+        } catch (HttpClientErrorException.Unauthorized e) {
+            return false;
         } catch (RestClientException e) {
-            throw new IntegracaoExternaException("Auth API",
-                    "Não foi possível obter a chave pública da Auth API", e);
+            throw new IntegracaoExternaException("Auth API", "Não foi possível conferir a sessão na Auth API", e);
         }
     }
 
@@ -84,14 +87,6 @@ public class AuthApiClient {
             throw new IntegracaoExternaException("Auth API",
                     "Não foi possível consultar o usuário " + username + " na Auth API", e);
         }
-    }
-
-    /**
-     * Formato combinado com a Auth API.
-     * Exemplo: {"algoritmo": "RS256", "formato": "X.509", "chave": "MIIBIjANBgkq..."}
-     */
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record ChavePublicaResponse(String algoritmo, String formato, String chave) {
     }
 
     /** Mesmo formato do UsuarioResponse da Auth API: {"id", "username", "email", "perfil"}. */
