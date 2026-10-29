@@ -22,7 +22,7 @@ Auth API :8081  ◄── 4. GET /auth/sessao ─────  Donations API :80
 | Banco | `auth_db` (PostgreSQL) | `donations_db` (PostgreSQL) |
 | Swagger | `/swagger-ui.html` | `/swagger-ui.html` |
 
-**Versão online:** Auth API `<preencher>` · Donations API `<preencher>/swagger-ui.html`
+**Versão online:** Auth API https://auth-api-production-7a68.up.railway.app · Donations API https://donations-api-production.up.railway.app
 
 ---
 
