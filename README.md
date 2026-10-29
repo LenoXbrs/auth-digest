@@ -443,7 +443,7 @@ auth-digest/
 
 ## Equipe
 
-| Integrante | Responsabilidade principal |
+| Integrante 
 |---|---|
-| Luis Eduardo | Auth API: modelo de usuários, HTTP Digest, emissão do JWT |
-| Thiago Mattos | Donations API, integração entre as APIs, logout e sessão, documentação |
+| Luis Eduardo | 
+| Thiago Mattos | 
