@@ -1,0 +1,2181 @@
+{
+  "info": {
+    "name": "Sistema de Doações",
+    "description": "Auth API (Digest + JWT) e Donations API no Railway.\n\n1. Rode um dos \"Login ...\" da pasta Auth API: o token fica salvo em {{token}}.\n2. Todas as outras requisições usam Bearer {{token}}.\n3. Para trocar de perfil, rode outro Login.\n\nUsuários de demonstração (senha Doacao@2026): admin, igreja.sao.jose, escola.esperanca, maria.souza, joao.lima.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "authUrl",
+      "value": "https://auth-api-production-7a68.up.railway.app"
+    },
+    {
+      "key": "donationsUrl",
+      "value": "https://donations-api-production.up.railway.app"
+    },
+    {
+      "key": "usuarioUrl",
+      "value": "http://localhost:8083"
+    },
+    {
+      "key": "senha",
+      "value": "Doacao@2026"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "campanhaId",
+      "value": "1"
+    },
+    {
+      "key": "itemId",
+      "value": "1"
+    },
+    {
+      "key": "doacaoId",
+      "value": "1"
+    },
+    {
+      "key": "itemRemoverId",
+      "value": ""
+    },
+    {
+      "key": "novoUsername",
+      "value": ""
+    },
+    {
+      "key": "novoEmail",
+      "value": ""
+    },
+    {
+      "key": "notificacaoId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Fluxo: registro + login",
+      "description": "Rode a pasta inteira no Collection Runner (botão Run na pasta), na ordem. Cada passo usa o resultado do anterior e tem testes.",
+      "item": [
+        {
+          "name": "1. Registrar DOADOR novo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{authUrl}}/auth/registro",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "registro"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{novoUsername}}\",\n  \"email\": \"{{novoEmail}}\",\n  \"senha\": \"{{senha}}\",\n  \"perfil\": \"DOADOR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const username = 'fluxo.' + Date.now().toString(36);",
+                  "pm.collectionVariables.set('novoUsername', username);",
+                  "pm.collectionVariables.set('novoEmail', username + '@email.exemplo');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const u = pm.response.json();",
+                  "pm.test('devolve o usuário criado', () => {",
+                  "  pm.expect(u.id).to.be.a('number');",
+                  "  pm.expect(u.username).to.eql(pm.collectionVariables.get('novoUsername'));",
+                  "  pm.expect(u.perfil).to.eql('DOADOR');",
+                  "});",
+                  "pm.test('não devolve senha nem HA1', () => {",
+                  "  pm.expect(u).to.not.have.property('senha');",
+                  "  pm.expect(u).to.not.have.property('ha1');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Registrar o mesmo username de novo (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{authUrl}}/auth/registro",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "registro"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{novoUsername}}\",\n  \"email\": \"outro.{{novoEmail}}\",\n  \"senha\": \"{{senha}}\",\n  \"perfil\": \"DOADOR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 Conflict', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Registrar o mesmo e-mail de novo (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{authUrl}}/auth/registro",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "registro"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"outro.{{novoUsername}}\",\n  \"email\": \"{{novoEmail}}\",\n  \"senha\": \"{{senha}}\",\n  \"perfil\": \"DOADOR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 Conflict', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Registrar ADMIN (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{authUrl}}/auth/registro",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "registro"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin.{{novoUsername}}\",\n  \"email\": \"admin.{{novoEmail}}\",\n  \"senha\": \"{{senha}}\",\n  \"perfil\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Registrar com dados inválidos (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{authUrl}}/auth/registro",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "registro"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"nome com espaço\",\n  \"email\": \"nao-e-email\",\n  \"senha\": \"123\",\n  \"perfil\": \"DOADOR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('lista os campos inválidos', () => {",
+                  "  const detalhes = pm.response.json().detalhes.join(' ');",
+                  "  ['username', 'email', 'senha'].forEach(c => pm.expect(detalhes).to.include(c));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Login sem credenciais (401 + desafio)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/login",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('desafio Digest SHA-256', () => {",
+                  "  const www = pm.response.headers.get('WWW-Authenticate');",
+                  "  pm.expect(www).to.include('Digest');",
+                  "  pm.expect(www).to.include('algorithm=SHA-256');",
+                  "  pm.expect(www).to.include('nonce=');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. Login com senha errada (401)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/login",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const username = pm.collectionVariables.get('novoUsername');",
+                  "const senha = 'senha-errada';",
+                  "const path = '/auth/login';",
+                  "const url = pm.collectionVariables.get('authUrl') + path;",
+                  "",
+                  "pm.sendRequest({ url, method: 'POST' }, (err, res) => {",
+                  "  if (err) { console.error(err); return; }",
+                  "  const www = res.headers.get('WWW-Authenticate');",
+                  "  if (!www) { console.error('Sem WWW-Authenticate. Status: ' + res.code); return; }",
+                  "",
+                  "  const p = {};",
+                  "  www.replace(/(\\w+)=(?:\"([^\"]*)\"|([^,\\s]+))/g, (_, k, aspas, token) => { p[k] = aspas !== undefined ? aspas : token; });",
+                  "",
+                  "  const sha256 = (s) => CryptoJS.SHA256(s).toString(CryptoJS.enc.Hex);",
+                  "  const nc = '00000001';",
+                  "  const cnonce = CryptoJS.lib.WordArray.random(16).toString();",
+                  "  const ha1 = sha256(`${username}:${p.realm}:${senha}`);",
+                  "  const ha2 = sha256(`POST:${path}`);",
+                  "  const response = sha256(`${ha1}:${p.nonce}:${nc}:${cnonce}:auth:${ha2}`);",
+                  "",
+                  "  pm.request.headers.upsert({",
+                  "    key: 'Authorization',",
+                  "    value: `Digest username=\"${username}\", realm=\"${p.realm}\", nonce=\"${p.nonce}\", uri=\"${path}\", ` +",
+                  "           `algorithm=SHA-256, qop=auth, nc=${nc}, cnonce=\"${cnonce}\", response=\"${response}\"`",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "8. Login do usuário novo (200)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/login",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const username = pm.collectionVariables.get('novoUsername');",
+                  "const senha = pm.collectionVariables.get('senha');",
+                  "const path = '/auth/login';",
+                  "const url = pm.collectionVariables.get('authUrl') + path;",
+                  "",
+                  "pm.sendRequest({ url, method: 'POST' }, (err, res) => {",
+                  "  if (err) { console.error(err); return; }",
+                  "  const www = res.headers.get('WWW-Authenticate');",
+                  "  if (!www) { console.error('Sem WWW-Authenticate. Status: ' + res.code); return; }",
+                  "",
+                  "  const p = {};",
+                  "  www.replace(/(\\w+)=(?:\"([^\"]*)\"|([^,\\s]+))/g, (_, k, aspas, token) => { p[k] = aspas !== undefined ? aspas : token; });",
+                  "",
+                  "  const sha256 = (s) => CryptoJS.SHA256(s).toString(CryptoJS.enc.Hex);",
+                  "  const nc = '00000001';",
+                  "  const cnonce = CryptoJS.lib.WordArray.random(16).toString();",
+                  "  const ha1 = sha256(`${username}:${p.realm}:${senha}`);",
+                  "  const ha2 = sha256(`POST:${path}`);",
+                  "  const response = sha256(`${ha1}:${p.nonce}:${nc}:${cnonce}:auth:${ha2}`);",
+                  "",
+                  "  pm.request.headers.upsert({",
+                  "    key: 'Authorization',",
+                  "    value: `Digest username=\"${username}\", realm=\"${p.realm}\", nonce=\"${p.nonce}\", uri=\"${path}\", ` +",
+                  "           `algorithm=SHA-256, qop=auth, nc=${nc}, cnonce=\"${cnonce}\", response=\"${response}\"`",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().access_token;",
+                  "pm.collectionVariables.set('token', token);",
+                  "console.log('Token salvo em {{token}}');",
+                  "const t = pm.response.json();",
+                  "pm.test('token Bearer com expiração', () => {",
+                  "  pm.expect(t.token_type).to.eql('Bearer');",
+                  "  pm.expect(t.expires_in).to.be.above(0);",
+                  "  pm.expect(t.access_token.split('.')).to.have.lengthOf(3);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9. Sessão ativa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/sessao",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "sessao"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.test('sessão do usuário novo', () => {",
+                  "  pm.expect(s.ativa).to.be.true;",
+                  "  pm.expect(s.username).to.eql(pm.collectionVariables.get('novoUsername'));",
+                  "  pm.expect(s.perfil).to.eql('DOADOR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10. Me na Donations API",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{donationsUrl}}/me",
+              "host": [
+                "{{donationsUrl}}"
+              ],
+              "path": [
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Donations API reconhece o token', () => {",
+                  "  pm.expect(pm.response.json().username).to.eql(pm.collectionVariables.get('novoUsername'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11. DOADOR tentando criar campanha (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{donationsUrl}}/campanhas",
+              "host": [
+                "{{donationsUrl}}"
+              ],
+              "path": [
+                "campanhas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titulo\": \"Não deveria criar\",\n  \"descricao\": \"DOADOR não pode criar campanha.\",\n  \"categoria\": \"OUTROS\",\n  \"localEntrega\": \"Qualquer lugar\",\n  \"horarioEntrega\": \"Qualquer hora\",\n  \"itens\": [\n    {\n      \"nome\": \"Item\",\n      \"unidade\": \"UNIDADE\",\n      \"quantidadeMeta\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12. Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/logout",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13. Sessão depois do logout (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/sessao",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "sessao"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14. Donations API depois do logout (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{donationsUrl}}/me",
+              "host": [
+                "{{donationsUrl}}"
+              ],
+              "path": [
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth API",
+      "item": [
+        {
+          "name": "Desafio Digest (401 esperado)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/login",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Sem Authorization: a API responde 401 com o header WWW-Authenticate (realm, qop, algorithm, nonce). Veja a aba Headers da resposta.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 com desafio Digest', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.include('Digest');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login DOADOR (maria.souza)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/login",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Faz o HTTP Digest (SHA-256) no pre-request script e salva o JWT em {{token}}. Senha: {{senha}}.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const username = 'maria.souza';",
+                  "const senha = pm.collectionVariables.get('senha');",
+                  "const path = '/auth/login';",
+                  "const url = pm.collectionVariables.get('authUrl') + path;",
+                  "",
+                  "pm.sendRequest({ url, method: 'POST' }, (err, res) => {",
+                  "  if (err) { console.error(err); return; }",
+                  "  const www = res.headers.get('WWW-Authenticate');",
+                  "  if (!www) { console.error('Sem WWW-Authenticate. Status: ' + res.code); return; }",
+                  "",
+                  "  const p = {};",
+                  "  www.replace(/(\\w+)=(?:\"([^\"]*)\"|([^,\\s]+))/g, (_, k, aspas, token) => { p[k] = aspas !== undefined ? aspas : token; });",
+                  "",
+                  "  const sha256 = (s) => CryptoJS.SHA256(s).toString(CryptoJS.enc.Hex);",
+                  "  const nc = '00000001';",
+                  "  const cnonce = CryptoJS.lib.WordArray.random(16).toString();",
+                  "  const ha1 = sha256(`${username}:${p.realm}:${senha}`);",
+                  "  const ha2 = sha256(`POST:${path}`);",
+                  "  const response = sha256(`${ha1}:${p.nonce}:${nc}:${cnonce}:auth:${ha2}`);",
+                  "",
+                  "  pm.request.headers.upsert({",
+                  "    key: 'Authorization',",
+                  "    value: `Digest username=\"${username}\", realm=\"${p.realm}\", nonce=\"${p.nonce}\", uri=\"${path}\", ` +",
+                  "           `algorithm=SHA-256, qop=auth, nc=${nc}, cnonce=\"${cnonce}\", response=\"${response}\"`",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().access_token;",
+                  "pm.collectionVariables.set('token', token);",
+                  "console.log('Token salvo em {{token}}');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login EMPRESA (igreja.sao.jose)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/login",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Faz o HTTP Digest (SHA-256) no pre-request script e salva o JWT em {{token}}. Senha: {{senha}}.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const username = 'igreja.sao.jose';",
+                  "const senha = pm.collectionVariables.get('senha');",
+                  "const path = '/auth/login';",
+                  "const url = pm.collectionVariables.get('authUrl') + path;",
+                  "",
+                  "pm.sendRequest({ url, method: 'POST' }, (err, res) => {",
+                  "  if (err) { console.error(err); return; }",
+                  "  const www = res.headers.get('WWW-Authenticate');",
+                  "  if (!www) { console.error('Sem WWW-Authenticate. Status: ' + res.code); return; }",
+                  "",
+                  "  const p = {};",
+                  "  www.replace(/(\\w+)=(?:\"([^\"]*)\"|([^,\\s]+))/g, (_, k, aspas, token) => { p[k] = aspas !== undefined ? aspas : token; });",
+                  "",
+                  "  const sha256 = (s) => CryptoJS.SHA256(s).toString(CryptoJS.enc.Hex);",
+                  "  const nc = '00000001';",
+                  "  const cnonce = CryptoJS.lib.WordArray.random(16).toString();",
+                  "  const ha1 = sha256(`${username}:${p.realm}:${senha}`);",
+                  "  const ha2 = sha256(`POST:${path}`);",
+                  "  const response = sha256(`${ha1}:${p.nonce}:${nc}:${cnonce}:auth:${ha2}`);",
+                  "",
+                  "  pm.request.headers.upsert({",
+                  "    key: 'Authorization',",
+                  "    value: `Digest username=\"${username}\", realm=\"${p.realm}\", nonce=\"${p.nonce}\", uri=\"${path}\", ` +",
+                  "           `algorithm=SHA-256, qop=auth, nc=${nc}, cnonce=\"${cnonce}\", response=\"${response}\"`",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().access_token;",
+                  "pm.collectionVariables.set('token', token);",
+                  "console.log('Token salvo em {{token}}');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login ADMIN (admin)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/login",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Faz o HTTP Digest (SHA-256) no pre-request script e salva o JWT em {{token}}. Senha: {{senha}}.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const username = 'admin';",
+                  "const senha = pm.collectionVariables.get('senha');",
+                  "const path = '/auth/login';",
+                  "const url = pm.collectionVariables.get('authUrl') + path;",
+                  "",
+                  "pm.sendRequest({ url, method: 'POST' }, (err, res) => {",
+                  "  if (err) { console.error(err); return; }",
+                  "  const www = res.headers.get('WWW-Authenticate');",
+                  "  if (!www) { console.error('Sem WWW-Authenticate. Status: ' + res.code); return; }",
+                  "",
+                  "  const p = {};",
+                  "  www.replace(/(\\w+)=(?:\"([^\"]*)\"|([^,\\s]+))/g, (_, k, aspas, token) => { p[k] = aspas !== undefined ? aspas : token; });",
+                  "",
+                  "  const sha256 = (s) => CryptoJS.SHA256(s).toString(CryptoJS.enc.Hex);",
+                  "  const nc = '00000001';",
+                  "  const cnonce = CryptoJS.lib.WordArray.random(16).toString();",
+                  "  const ha1 = sha256(`${username}:${p.realm}:${senha}`);",
+                  "  const ha2 = sha256(`POST:${path}`);",
+                  "  const response = sha256(`${ha1}:${p.nonce}:${nc}:${cnonce}:auth:${ha2}`);",
+                  "",
+                  "  pm.request.headers.upsert({",
+                  "    key: 'Authorization',",
+                  "    value: `Digest username=\"${username}\", realm=\"${p.realm}\", nonce=\"${p.nonce}\", uri=\"${path}\", ` +",
+                  "           `algorithm=SHA-256, qop=auth, nc=${nc}, cnonce=\"${cnonce}\", response=\"${response}\"`",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().access_token;",
+                  "pm.collectionVariables.set('token', token);",
+                  "console.log('Token salvo em {{token}}');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login com senha errada (401)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/login",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const username = 'maria.souza';",
+                  "const senha = 'senha-errada';",
+                  "const path = '/auth/login';",
+                  "const url = pm.collectionVariables.get('authUrl') + path;",
+                  "",
+                  "pm.sendRequest({ url, method: 'POST' }, (err, res) => {",
+                  "  if (err) { console.error(err); return; }",
+                  "  const www = res.headers.get('WWW-Authenticate');",
+                  "  if (!www) { console.error('Sem WWW-Authenticate. Status: ' + res.code); return; }",
+                  "",
+                  "  const p = {};",
+                  "  www.replace(/(\\w+)=(?:\"([^\"]*)\"|([^,\\s]+))/g, (_, k, aspas, token) => { p[k] = aspas !== undefined ? aspas : token; });",
+                  "",
+                  "  const sha256 = (s) => CryptoJS.SHA256(s).toString(CryptoJS.enc.Hex);",
+                  "  const nc = '00000001';",
+                  "  const cnonce = CryptoJS.lib.WordArray.random(16).toString();",
+                  "  const ha1 = sha256(`${username}:${p.realm}:${senha}`);",
+                  "  const ha2 = sha256(`POST:${path}`);",
+                  "  const response = sha256(`${ha1}:${p.nonce}:${nc}:${cnonce}:auth:${ha2}`);",
+                  "",
+                  "  pm.request.headers.upsert({",
+                  "    key: 'Authorization',",
+                  "    value: `Digest username=\"${username}\", realm=\"${p.realm}\", nonce=\"${p.nonce}\", uri=\"${path}\", ` +",
+                  "           `algorithm=SHA-256, qop=auth, nc=${nc}, cnonce=\"${cnonce}\", response=\"${response}\"`",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar-se (DOADOR)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{authUrl}}/auth/registro",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "registro"
+              ]
+            },
+            "description": "Cria um DOADOR novo com username aleatório (não dá 409 ao repetir) e senha {{senha}}. Depois rode \"Login do usuário registrado\".",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{novoUsername}}\",\n  \"email\": \"{{novoEmail}}\",\n  \"senha\": \"{{senha}}\",\n  \"perfil\": \"DOADOR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const username = 'doador.' + Date.now().toString(36);",
+                  "pm.collectionVariables.set('novoUsername', username);",
+                  "pm.collectionVariables.set('novoEmail', username + '@email.exemplo');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "console.log('Usuário criado: ' + pm.collectionVariables.get('novoUsername'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar-se (EMPRESA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{authUrl}}/auth/registro",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "registro"
+              ]
+            },
+            "description": "Cria um EMPRESA novo com username aleatório (não dá 409 ao repetir) e senha {{senha}}. Depois rode \"Login do usuário registrado\".",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{novoUsername}}\",\n  \"email\": \"{{novoEmail}}\",\n  \"senha\": \"{{senha}}\",\n  \"perfil\": \"EMPRESA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const username = 'empresa.' + Date.now().toString(36);",
+                  "pm.collectionVariables.set('novoUsername', username);",
+                  "pm.collectionVariables.set('novoEmail', username + '@email.exemplo');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "console.log('Usuário criado: ' + pm.collectionVariables.get('novoUsername'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login do usuário registrado",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/login",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Loga com o último usuário criado em \"Registrar-se\" ({{novoUsername}} / {{senha}}) e salva o JWT em {{token}}.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const username = pm.collectionVariables.get('novoUsername');",
+                  "const senha = pm.collectionVariables.get('senha');",
+                  "const path = '/auth/login';",
+                  "const url = pm.collectionVariables.get('authUrl') + path;",
+                  "",
+                  "pm.sendRequest({ url, method: 'POST' }, (err, res) => {",
+                  "  if (err) { console.error(err); return; }",
+                  "  const www = res.headers.get('WWW-Authenticate');",
+                  "  if (!www) { console.error('Sem WWW-Authenticate. Status: ' + res.code); return; }",
+                  "",
+                  "  const p = {};",
+                  "  www.replace(/(\\w+)=(?:\"([^\"]*)\"|([^,\\s]+))/g, (_, k, aspas, token) => { p[k] = aspas !== undefined ? aspas : token; });",
+                  "",
+                  "  const sha256 = (s) => CryptoJS.SHA256(s).toString(CryptoJS.enc.Hex);",
+                  "  const nc = '00000001';",
+                  "  const cnonce = CryptoJS.lib.WordArray.random(16).toString();",
+                  "  const ha1 = sha256(`${username}:${p.realm}:${senha}`);",
+                  "  const ha2 = sha256(`POST:${path}`);",
+                  "  const response = sha256(`${ha1}:${p.nonce}:${nc}:${cnonce}:auth:${ha2}`);",
+                  "",
+                  "  pm.request.headers.upsert({",
+                  "    key: 'Authorization',",
+                  "    value: `Digest username=\"${username}\", realm=\"${p.realm}\", nonce=\"${p.nonce}\", uri=\"${path}\", ` +",
+                  "           `algorithm=SHA-256, qop=auth, nc=${nc}, cnonce=\"${cnonce}\", response=\"${response}\"`",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().access_token;",
+                  "pm.collectionVariables.set('token', token);",
+                  "console.log('Token salvo em {{token}}');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sessão (token ainda vale?)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/sessao",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "sessao"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Usuário por username",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/usuarios/igreja.sao.jose",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "usuarios",
+                "igreja.sao.jose"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{authUrl}}/auth/logout",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Encerra o token atual. Depois disso, Sessão e as rotas da Donations API devem responder 401."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Donations API",
+      "item": [
+        {
+          "name": "Status (público)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{donationsUrl}}/status",
+              "host": [
+                "{{donationsUrl}}"
+              ],
+              "path": [
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{donationsUrl}}/me",
+              "host": [
+                "{{donationsUrl}}"
+              ],
+              "path": [
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Instituições",
+          "item": [
+            {
+              "name": "Cadastrar/atualizar minha instituição (EMPRESA)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{donationsUrl}}/instituicoes/minha",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "instituicoes",
+                    "minha"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nome\": \"Igreja São José\",\n  \"cnpj\": \"12.345.678/0001-90\",\n  \"telefone\": \"(85) 3222-1100\",\n  \"cep\": \"60010-000\",\n  \"logradouro\": \"Rua das Flores\",\n  \"numero\": \"120\",\n  \"complemento\": null,\n  \"bairro\": \"Centro\",\n  \"cidade\": \"Fortaleza\",\n  \"uf\": \"CE\",\n  \"horarioAtendimento\": \"Seg a sex, 8h às 17h\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Minha instituição (EMPRESA)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{donationsUrl}}/instituicoes/minha",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "instituicoes",
+                    "minha"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Ver instituição (público)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{donationsUrl}}/instituicoes/igreja.sao.jose",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "instituicoes",
+                    "igreja.sao.jose"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Instituições próximas (público)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{donationsUrl}}/instituicoes/proximas?lat=-3.7319&lng=-38.5267&raioKm=5",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "instituicoes",
+                    "proximas"
+                  ],
+                  "query": [
+                    {
+                      "key": "lat",
+                      "value": "-3.7319"
+                    },
+                    {
+                      "key": "lng",
+                      "value": "-38.5267"
+                    },
+                    {
+                      "key": "raioKm",
+                      "value": "5"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => pm.response.to.have.status(200));",
+                      "pm.test('mais perto primeiro', () => { const d = pm.response.json().map(i => i.distanciaKm); pm.expect(d).to.eql([...d].sort((a, b) => a - b)); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Criar campanha usando o endereço cadastrado (EMPRESA)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{donationsUrl}}/campanhas",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "campanhas"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo\": \"Campanha sem endereço\",\n  \"descricao\": \"Usa o endereço da instituição.\",\n  \"categoria\": \"ROUPAS\",\n  \"itens\": [\n    {\n      \"nome\": \"Cobertor\",\n      \"unidade\": \"UNIDADE\",\n      \"quantidadeMeta\": 10\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('201', () => pm.response.to.have.status(201));",
+                      "pm.test('endereço da instituição', () => pm.expect(pm.response.json().localEntrega).to.include('Rua das Flores'));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Campanhas",
+          "item": [
+            {
+              "name": "Listar campanhas",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{donationsUrl}}/campanhas",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "campanhas"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Listar campanhas ativas de alimentos",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{donationsUrl}}/campanhas?status=ATIVA&categoria=ALIMENTOS",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "campanhas"
+                  ],
+                  "query": [
+                    {
+                      "key": "status",
+                      "value": "ATIVA"
+                    },
+                    {
+                      "key": "categoria",
+                      "value": "ALIMENTOS"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Detalhar campanha",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{donationsUrl}}/campanhas/{{campanhaId}}",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "campanhas",
+                    "{{campanhaId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Criar campanha (EMPRESA)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{donationsUrl}}/campanhas",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "campanhas"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo\": \"Campanha do Postman\",\n  \"descricao\": \"Campanha criada para testar a API.\",\n  \"categoria\": \"BRINQUEDOS\",\n  \"localEntrega\": \"Igreja São José, Rua das Flores 120, Centro, Fortaleza-CE\",\n  \"horarioEntrega\": \"Seg a sex, 8h às 17h\",\n  \"itens\": [\n    {\n      \"nome\": \"Bola de futebol\",\n      \"unidade\": \"UNIDADE\",\n      \"quantidadeMeta\": 20,\n      \"observacao\": \"Nova\"\n    },\n    {\n      \"nome\": \"Boneca\",\n      \"unidade\": \"UNIDADE\",\n      \"quantidadeMeta\": 15\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('201', () => pm.response.to.have.status(201));",
+                      "const c = pm.response.json();",
+                      "pm.collectionVariables.set('campanhaId', c.id);",
+                      "pm.collectionVariables.set('itemId', c.itens[0].id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Atualizar campanha (EMPRESA dona / ADMIN)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{donationsUrl}}/campanhas/{{campanhaId}}",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "campanhas",
+                    "{{campanhaId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo\": \"Campanha do Postman (editada)\",\n  \"descricao\": \"Descrição atualizada.\",\n  \"categoria\": \"BRINQUEDOS\",\n  \"status\": \"ATIVA\",\n  \"localEntrega\": \"Igreja São José, Rua das Flores 120, Centro, Fortaleza-CE\",\n  \"horarioEntrega\": \"Sábados, 9h às 12h\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Adicionar item (EMPRESA dona / ADMIN)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{donationsUrl}}/campanhas/{{campanhaId}}/itens",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "campanhas",
+                    "{{campanhaId}}",
+                    "itens"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nome\": \"Carrinho\",\n  \"unidade\": \"UNIDADE\",\n  \"quantidadeMeta\": 10\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('201', () => pm.response.to.have.status(201));",
+                      "const itens = pm.response.json().itens;",
+                      "pm.collectionVariables.set('itemRemoverId', itens[itens.length - 1].id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Remover item sem doações (EMPRESA dona / ADMIN)",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{donationsUrl}}/campanhas/{{campanhaId}}/itens/{{itemRemoverId}}",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "campanhas",
+                    "{{campanhaId}}",
+                    "itens",
+                    "{{itemRemoverId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Doações da campanha (EMPRESA dona / ADMIN)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{donationsUrl}}/campanhas/{{campanhaId}}/doacoes",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "campanhas",
+                    "{{campanhaId}}",
+                    "doacoes"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Excluir campanha sem doações (ADMIN)",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{donationsUrl}}/campanhas/{{campanhaId}}",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "campanhas",
+                    "{{campanhaId}}"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doações",
+          "item": [
+            {
+              "name": "Doar (DOADOR)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{donationsUrl}}/doacoes",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "doacoes"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"itemId\": {{itemId}},\n  \"quantidade\": 2,\n  \"nomeCompleto\": \"Maria Souza\",\n  \"telefone\": \"(85) 98888-7777\",\n  \"mensagem\": \"Doação de teste pelo Postman\",\n  \"anonima\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('201', () => pm.response.to.have.status(201));",
+                      "pm.collectionVariables.set('doacaoId', pm.response.json().id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Minhas doações (DOADOR)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{donationsUrl}}/doacoes/minhas",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "doacoes",
+                    "minhas"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Todas as doações (ADMIN)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{donationsUrl}}/doacoes",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "doacoes"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Detalhar doação",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{donationsUrl}}/doacoes/{{doacaoId}}",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "doacoes",
+                    "{{doacaoId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Marcar entregue (EMPRESA dona / ADMIN)",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "{{donationsUrl}}/doacoes/{{doacaoId}}/entregue",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "doacoes",
+                    "{{doacaoId}}",
+                    "entregue"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Cancelar (DOADOR dono / ADMIN)",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "{{donationsUrl}}/doacoes/{{doacaoId}}/cancelar",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "doacoes",
+                    "{{doacaoId}}",
+                    "cancelar"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Avisos",
+          "item": [
+            {
+              "name": "Avisar os seguidores (EMPRESA)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{donationsUrl}}/avisos",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "avisos"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo\": \"Faltam cobertores\",\n  \"mensagem\": \"A noite vai ser fria, precisamos de cobertores até sexta.\",\n  \"campanhaId\": {{campanhaId}},\n  \"itens\": [\n    {\n      \"nome\": \"Cobertor\",\n      \"unidade\": \"UNIDADE\",\n      \"quantidadeMeta\": 30\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('202', () => pm.response.to.have.status(202));",
+                      "pm.test('routing key da empresa', () => pm.expect(pm.response.json().routingKey).to.match(/^empresa.d+.aviso$/));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Aviso sem campanha (EMPRESA)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{donationsUrl}}/avisos",
+                  "host": [
+                    "{{donationsUrl}}"
+                  ],
+                  "path": [
+                    "avisos"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo\": \"Bazar no sábado\",\n  \"mensagem\": \"Venham nos ajudar a montar o bazar às 8h.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('202', () => pm.response.to.have.status(202));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "API Usuário",
+      "item": [
+        {
+          "name": "Status (público)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{usuarioUrl}}/status",
+              "host": [
+                "{{usuarioUrl}}"
+              ],
+              "path": [
+                "status"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{usuarioUrl}}/me",
+              "host": [
+                "{{usuarioUrl}}"
+              ],
+              "path": [
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Inscrições",
+          "item": [
+            {
+              "name": "Seguir instituição (DOADOR)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{usuarioUrl}}/inscricoes",
+                  "host": [
+                    "{{usuarioUrl}}"
+                  ],
+                  "path": [
+                    "inscricoes"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"empresaUsername\": \"igreja.sao.jose\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Minhas inscrições (DOADOR)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{usuarioUrl}}/inscricoes/minhas",
+                  "host": [
+                    "{{usuarioUrl}}"
+                  ],
+                  "path": [
+                    "inscricoes",
+                    "minhas"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Deixar de seguir (DOADOR)",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{usuarioUrl}}/inscricoes/igreja.sao.jose",
+                  "host": [
+                    "{{usuarioUrl}}"
+                  ],
+                  "path": [
+                    "inscricoes",
+                    "igreja.sao.jose"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Seguidores da instituição (EMPRESA dona / ADMIN)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{usuarioUrl}}/empresas/igreja.sao.jose/seguidores",
+                  "host": [
+                    "{{usuarioUrl}}"
+                  ],
+                  "path": [
+                    "empresas",
+                    "igreja.sao.jose",
+                    "seguidores"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Notificações (sininho)",
+          "item": [
+            {
+              "name": "Quantas não lidas (DOADOR)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{usuarioUrl}}/notificacoes/nao-lidas",
+                  "host": [
+                    "{{usuarioUrl}}"
+                  ],
+                  "path": [
+                    "notificacoes",
+                    "nao-lidas"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Minhas notificações (DOADOR)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{usuarioUrl}}/notificacoes",
+                  "host": [
+                    "{{usuarioUrl}}"
+                  ],
+                  "path": [
+                    "notificacoes"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => pm.response.to.have.status(200));",
+                      "const n = pm.response.json();",
+                      "if (n.length) pm.collectionVariables.set('notificacaoId', n[0].id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Só as não lidas (DOADOR)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{usuarioUrl}}/notificacoes?naoLidas=true",
+                  "host": [
+                    "{{usuarioUrl}}"
+                  ],
+                  "path": [
+                    "notificacoes"
+                  ],
+                  "query": [
+                    {
+                      "key": "naoLidas",
+                      "value": "true"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Marcar uma como lida (DOADOR)",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "{{usuarioUrl}}/notificacoes/{{notificacaoId}}/lida",
+                  "host": [
+                    "{{usuarioUrl}}"
+                  ],
+                  "path": [
+                    "notificacoes",
+                    "{{notificacaoId}}",
+                    "lida"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Marcar todas como lidas (DOADOR)",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "{{usuarioUrl}}/notificacoes/lidas",
+                  "host": [
+                    "{{usuarioUrl}}"
+                  ],
+                  "path": [
+                    "notificacoes",
+                    "lidas"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filas do RabbitMQ (ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{usuarioUrl}}/mensageria/filas",
+              "host": [
+                "{{usuarioUrl}}"
+              ],
+              "path": [
+                "mensageria",
+                "filas"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

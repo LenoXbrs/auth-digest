@@ -1,5 +1,6 @@
 package com.integracao.trabalho.donations.controller;
 
+import com.integracao.trabalho.donations.dto.InstituicaoProximaResponse;
 import com.integracao.trabalho.donations.dto.InstituicaoRequest;
 import com.integracao.trabalho.donations.dto.InstituicaoResponse;
 import com.integracao.trabalho.donations.security.PerfisPermitidos;
@@ -15,7 +16,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @Tag(name = "Instituições", description = "Dados e endereço cadastrados pela própria instituição")
 @RestController
@@ -41,6 +45,16 @@ public class InstituicaoController {
     @GetMapping("/minha")
     public InstituicaoResponse minha(UsuarioAutenticado usuario) {
         return instituicaoService.buscar(usuario.username());
+    }
+
+    @Operation(summary = "Instituições num raio a partir de uma localização, mais perto primeiro (público)",
+            description = "Usa as coordenadas obtidas no Google Geocoding quando a instituição salvou o endereço. "
+                    + "Raio máximo de 50 km, até 50 resultados.")
+    @Publico
+    @GetMapping("/proximas")
+    public List<InstituicaoProximaResponse> proximas(@RequestParam double lat, @RequestParam double lng,
+                                                     @RequestParam(defaultValue = "5") double raioKm) {
+        return instituicaoService.proximas(lat, lng, raioKm);
     }
 
     @Operation(summary = "Dados e endereço de uma instituição (público)")

@@ -13,6 +13,9 @@ public record InstituicaoResponse(
         Endereco endereco,
         String enderecoCompleto,
         String horarioAtendimento,
+        Double latitude,
+        Double longitude,
+        String mapsUrl,
         LocalDateTime atualizadoEm) {
 
     public record Endereco(String cep, String logradouro, String numero, String complemento, String bairro,
@@ -25,7 +28,8 @@ public record InstituicaoResponse(
                 i.getTelefone() == null ? null : Telefone.formatar(i.getTelefone()),
                 new Endereco(cep, i.getLogradouro(), i.getNumero(), i.getComplemento(), i.getBairro(), i.getCidade(),
                         i.getUf()),
-                i.enderecoCompleto(), i.getHorarioAtendimento(), i.getAtualizadoEm());
+                i.enderecoCompleto(), i.getHorarioAtendimento(), i.getLatitude(), i.getLongitude(), i.mapsUrl(),
+                i.getAtualizadoEm());
     }
 
     private static String formatarCnpj(String d) {

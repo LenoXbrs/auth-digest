@@ -9,13 +9,17 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 @Entity
 @Table(name = "instituicoes")
 public class Instituicao {
 
     public static final int TAMANHO_LOCAL_ENTREGA = 255;
+    private static final String GOOGLE_MAPS_ROTA = "https://www.google.com/maps/dir/?api=1&destination=";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -57,6 +61,12 @@ public class Instituicao {
     @Column(name = "horario_atendimento", length = 150)
     private String horarioAtendimento;
 
+    @Column(name = "latitude")
+    private Double latitude;
+
+    @Column(name = "longitude")
+    private Double longitude;
+
     @Column(name = "criado_em", nullable = false, updatable = false)
     private LocalDateTime criadoEm;
 
@@ -97,6 +107,26 @@ public class Instituicao {
         this.bairro = bairro;
         this.cidade = cidade;
         this.uf = uf;
+    }
+
+    public void definirCoordenadas(Double latitude, Double longitude) {
+        this.latitude = latitude;
+        this.longitude = longitude;
+    }
+
+    public boolean temCoordenadas() {
+        return latitude != null && longitude != null;
+    }
+
+    public String enderecoParaGeocodificar() {
+        return enderecoCompleto() + ", " + cep + ", Brasil";
+    }
+
+    public String mapsUrl() {
+        String destino = temCoordenadas()
+                ? String.format(Locale.ROOT, "%.6f,%.6f", latitude, longitude)
+                : URLEncoder.encode(enderecoParaGeocodificar(), StandardCharsets.UTF_8);
+        return GOOGLE_MAPS_ROTA + destino;
     }
 
     public String enderecoCompleto() {
@@ -163,6 +193,14 @@ public class Instituicao {
 
     public String getHorarioAtendimento() {
         return horarioAtendimento;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public Double getLongitude() {
+        return longitude;
     }
 
     public LocalDateTime getCriadoEm() {

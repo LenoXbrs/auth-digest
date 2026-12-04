@@ -6,6 +6,8 @@ import com.integracao.trabalho.donations.dto.InstituicaoRequest;
 import com.integracao.trabalho.donations.dto.InstituicaoResponse;
 import com.integracao.trabalho.donations.dto.ItemRequest;
 import com.integracao.trabalho.donations.exception.ApiException;
+import com.integracao.trabalho.donations.integration.GoogleGeocodingClient;
+import com.integracao.trabalho.donations.integration.GoogleGeocodingClient.Coordenadas;
 import com.integracao.trabalho.donations.model.CategoriaCampanha;
 import com.integracao.trabalho.donations.model.Instituicao;
 import com.integracao.trabalho.donations.model.UnidadeMedida;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 import java.util.List;
@@ -26,7 +29,10 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class InstituicaoServiceTest {
@@ -35,6 +41,7 @@ class InstituicaoServiceTest {
             "contato@igreja", TipoPerfil.EMPRESA, Instant.now().plusSeconds(900), "token");
 
     private InstituicaoRepository instituicoes;
+    private GoogleGeocodingClient geocoding;
     private CampanhaRepository campanhas;
     private InstituicaoService service;
     private CampanhaService campanhaService;
@@ -43,7 +50,9 @@ class InstituicaoServiceTest {
     void preparar() {
         instituicoes = mock(InstituicaoRepository.class);
         campanhas = mock(CampanhaRepository.class);
-        service = new InstituicaoService(instituicoes);
+        geocoding = mock(GoogleGeocodingClient.class);
+        when(geocoding.geocodificar(anyString())).thenReturn(Optional.empty());
+        service = new InstituicaoService(instituicoes, geocoding);
         campanhaService = new CampanhaService(campanhas, mock(DoacaoRepository.class),
                 mock(ResponsavelService.class), mock(ApplicationEventPublisher.class), service);
         when(instituicoes.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
@@ -81,6 +90,72 @@ class InstituicaoServiceTest {
         assertThat(resposta.endereco().uf()).isEqualTo("CE");
         assertThat(resposta.endereco().complemento()).isNull();
         assertThat(resposta.enderecoCompleto()).isEqualTo("Rua das Flores, 120, Centro, Fortaleza-CE");
+    }
+
+    @Test
+    void geocodificaOEnderecoNovoEGeraOLinkDeRota() {
+        when(instituicoes.findByUsername("igreja.sao.jose")).thenReturn(Optional.empty());
+        when(geocoding.geocodificar("Rua das Flores, 120, Centro, Fortaleza-CE, 60010000, Brasil"))
+                .thenReturn(Optional.of(new Coordenadas(-3.7275, -38.5275)));
+
+        InstituicaoResponse resposta = service.salvarMinha(endereco(null), IGREJA);
+
+        assertThat(resposta.latitude()).isEqualTo(-3.7275);
+        assertThat(resposta.longitude()).isEqualTo(-38.5275);
+        assertThat(resposta.mapsUrl())
+                .isEqualTo("https://www.google.com/maps/dir/?api=1&destination=-3.727500,-38.527500");
+    }
+
+    @Test
+    void naoChamaOGoogleQuandoOEnderecoNaoMudou() {
+        Instituicao igreja = igrejaCadastrada();
+        igreja.atualizarEndereco("60010000", "Rua das Flores", "120", null, "Centro", "Fortaleza", "CE");
+        igreja.definirCoordenadas(-3.7275, -38.5275);
+        ReflectionTestUtils.setField(igreja, "id", 1L);
+        when(instituicoes.findByUsername("igreja.sao.jose")).thenReturn(Optional.of(igreja));
+
+        InstituicaoResponse resposta = service.salvarMinha(endereco(null), IGREJA);
+
+        verify(geocoding, never()).geocodificar(anyString());
+        assertThat(resposta.latitude()).isEqualTo(-3.7275);
+    }
+
+    @Test
+    void enderecoNovoQueOGoogleNaoAchouApagaAsCoordenadasAntigas() {
+        Instituicao igreja = igrejaCadastrada();
+        igreja.definirCoordenadas(-3.7275, -38.5275);
+        ReflectionTestUtils.setField(igreja, "id", 1L);
+        when(instituicoes.findByUsername("igreja.sao.jose")).thenReturn(Optional.of(igreja));
+
+        InstituicaoResponse resposta = service.salvarMinha(endereco(null), IGREJA);
+
+        assertThat(resposta.latitude()).isNull();
+        assertThat(resposta.mapsUrl()).startsWith("https://www.google.com/maps/dir/?api=1&destination=Rua+das+Flores");
+    }
+
+    @Test
+    void buscaProximasComDistanciaEmKm() {
+        Instituicao igreja = igrejaCadastrada();
+        igreja.definirCoordenadas(-3.7275, -38.5275);
+        when(instituicoes.buscarProximas(-3.7319, -38.5267, 5, 50)).thenReturn(List.of(igreja));
+
+        var proximas = service.proximas(-3.7319, -38.5267, 5);
+
+        assertThat(proximas).hasSize(1);
+        assertThat(proximas.get(0).distanciaKm()).isBetween(0.45, 0.55);
+        assertThat(proximas.get(0).username()).isEqualTo("igreja.sao.jose");
+    }
+
+    @Test
+    void recusaRaioAcimaDoLimite() {
+        assertThatThrownBy(() -> service.proximas(-3.73, -38.52, 500))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void distanciaEntreFortalezaESaoPauloPelaFormulaDeHaversine() {
+        assertThat(InstituicaoService.distanciaKm(-3.7319, -38.5267, -23.5505, -46.6333)).isBetween(2360.0, 2380.0);
     }
 
     @Test
