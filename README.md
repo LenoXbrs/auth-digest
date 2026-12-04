@@ -1,26 +1,30 @@
 # Doa+ · Doações de itens com autenticação HTTP Digest
 
-Sistema de **campanhas de doação de itens** (alimentos, roupas, material escolar...) formado por duas APIs REST em Spring Boot:
+![O caminho de uma requisição: o login Digest acontece uma vez e devolve um JWT; depois, cada requisição à Donations API leva o JWT, e a Donations API confere a sessão na Auth API](docs/fluxo-autenticacao.png)
+
+Sistema de **campanhas de doação de itens** (alimentos, roupas, material escolar...) formado por três APIs REST em Spring Boot que conversam por **REST** (síncrono) e por **mensageria com RabbitMQ** (assíncrono):
 
 ```
 Cliente (curl, Postman, Swagger)
    │ 1. POST /auth/login  (HTTP Digest)         │ 3. Authorization: Bearer <JWT>
    ▼                                            ▼
-Auth API :8081  ◄── 4. GET /auth/sessao ─────  Donations API :8082
-   │            ◄── 5. GET /auth/usuarios/{u} ─      │
- auth_db           (repassando o JWT)          donations_db
-   │
-   └─ 2. devolve um JWT (HS256)
+Auth API :8081  ◄── 4. GET /auth/sessao ─────  Donations API :8082 ── 6. "campanha.publicada" ──► RabbitMQ
+   │            ◄── 5. GET /auth/usuarios/{u} ─      │                                              │
+ auth_db           (repassando o JWT)          donations_db                                         │ 7. fila
+   │                                                                                                ▼
+   └─ 2. devolve um JWT (HS256)                         API Usuário :8083 (seguir instituições, avisos)
+                                                                 │
+                                                             usuario_db
 ```
 
-| | Auth API | Donations API |
-|---|---|---|
-| Pasta | raiz do repositório | `donations-api/` |
-| Função | autentica com **HTTP Digest**, emite e encerra JWTs, informa dados de usuários | campanhas, itens pedidos e doações; permissões por perfil |
-| Banco | `auth_db` (PostgreSQL) | `donations_db` (PostgreSQL) |
-| Swagger | `/swagger-ui.html` | `/swagger-ui.html` |
+| | Auth API | Donations API | API Usuário |
+|---|---|---|---|
+| Pasta | raiz do repositório | `donations-api/` | `usuario-api/` |
+| Função | autentica com **HTTP Digest**, emite e encerra JWTs, informa dados de usuários | lado da instituição: campanhas, itens pedidos e doações; **publica** eventos | lado do doador: seguir instituições; **consome** os eventos e avisa os seguidores |
+| Banco | `auth_db` (PostgreSQL) | `donations_db` (PostgreSQL) | `usuario_db` (PostgreSQL) |
+| Swagger | `/swagger-ui.html` | `/swagger-ui.html` | `/swagger-ui.html` |
 
-**Versão online:** Auth API `<preencher>` · Donations API `<preencher>/swagger-ui.html`
+**Versão online:** Auth API https://auth-api-production-7a68.up.railway.app · Donations API https://donations-api-production.up.railway.app
 
 ---
 
@@ -201,7 +205,7 @@ Testes da Donations API: `cd donations-api && ./mvnw test` (não precisam de ban
 
 ### Variáveis de ambiente
 
-As duas APIs funcionam localmente sem configurar nada (os padrões apontam para `localhost`). Em produção, defina:
+As APIs funcionam localmente sem configurar nada (os padrões apontam para `localhost`). Em produção, defina:
 
 | Variável | API | Padrão | Descrição |
 |---|---|---|---|
@@ -218,8 +222,13 @@ As duas APIs funcionam localmente sem configurar nada (os padrões apontam para 
 | `AUTH_CACHE_USUARIO_SEGUNDOS` | Donations | `300` | Cache dos dados do responsável |
 | `INTEGRACAO_TIMEOUT_MS` | Donations | `5000` | Timeout das chamadas à Auth API |
 | `RATE_LIMIT_POR_MINUTO` | Donations | `60` | Limite por usuário |
+| `RABBITMQ_URL` | Donations, Usuário | `amqp://guest:guest@localhost:5672` | Conexão com o RabbitMQ (`amqp://usuario:senha@host:5672`) |
+| `MENSAGERIA_EXCHANGE` | Donations, Usuário | `doamais.eventos` | Exchange (topic) onde os eventos são publicados |
+| `MENSAGERIA_FILA` | Usuário | `usuario-api.campanha-publicada` | Fila da API Usuário |
 
-Há modelos em `.env.example` (Auth) e `donations-api/.env.example`. Para carregar um `.env`: `set -a; source .env; set +a`.
+A API Usuário usa as mesmas variáveis da Donations API para banco, Auth API, JWT e rate limiting (porta padrão `8083`, banco `usuario_db`).
+
+Há modelos em `.env.example` (Auth), `donations-api/.env.example` e `usuario-api/.env.example`. Para carregar um `.env`: `set -a; source .env; set +a`.
 
 ### Usuários de demonstração
 
@@ -419,6 +428,100 @@ Sugestão gratuita: bancos no **Neon** e as duas APIs no **Render**, ambos com o
 
 ---
 
+## 6. Mensageria (RabbitMQ) e API Usuário
+
+### O que muda para o usuário
+
+O doador **segue** as instituições que quer acompanhar. Quando uma delas publica uma campanha, a Donations API avisa pelo RabbitMQ, e a API Usuário cria um aviso para **cada seguidor**, com o que a instituição precisa e o local de entrega.
+
+### Por que um broker (e não uma chamada REST)
+
+A Donations API não precisa saber quem segue a instituição, quantas pessoas são, nem se o serviço de avisos está no ar. Ela só anuncia que **uma campanha foi publicada**.
+
+- **Desacoplamento:** se a Donations API chamasse a API Usuário por REST, publicar uma campanha dependeria dela estar no ar.
+- **Tolerância a falhas:** a fila é durável. Se a API Usuário cair, as mensagens esperam na fila e são processadas quando ela voltar.
+- **Resposta rápida:** a instituição recebe `201` na hora; avisar os seguidores acontece depois.
+- **Extensível:** outro serviço (e-mail, WhatsApp, estatísticas) pode assinar o mesmo evento sem mudar a Donations API.
+
+REST continua onde a resposta é necessária na hora: login, consultas e conferência da sessão.
+
+### Como a mensagem viaja
+
+| Peça | Nome | Quem declara |
+|---|---|---|
+| Exchange (topic, durável) | `doamais.eventos` | Donations API e API Usuário |
+| Routing key | `campanha.publicada` | Donations API, ao criar uma campanha |
+| Fila (durável) | `usuario-api.campanha-publicada` | API Usuário |
+| Fila de erros (dead letter) | `usuario-api.campanha-publicada.dlq`, via exchange `doamais.eventos.dlx` | API Usuário |
+
+1. `POST /campanhas` salva a campanha. **Depois do commit** (`@TransactionalEventListener(AFTER_COMMIT)`), o `PublicadorEventos` envia o evento em JSON. Se o RabbitMQ estiver fora do ar, a campanha continua criada e o erro vai para o log.
+2. A exchange entrega a mensagem a todas as filas ligadas à chave `campanha.publicada`.
+3. A API Usuário consome a fila. Uma mensagem que falhar 3 vezes vai para a fila de erros, em vez de travar as outras.
+
+Conteúdo do evento (`CampanhaPublicadaEvento`):
+
+```json
+{
+  "eventoId": "2b1f0c9e-6a43-4c4f-9a59-0e5f1f6d8a10",
+  "tipo": "campanha.publicada",
+  "ocorridoEm": "2026-11-28T15:04:05Z",
+  "campanhaId": 5,
+  "titulo": "Páscoa solidária",
+  "descricao": "Chocolates e alimentos para as crianças do bairro",
+  "categoria": "ALIMENTOS",
+  "empresaUsername": "igreja.sao.jose",
+  "localEntrega": "Igreja São José, Rua das Flores 120, Centro, Fortaleza-CE",
+  "horarioEntrega": "Seg a sex, 8h às 17h",
+  "itens": [{"nome": "Ovo de Páscoa", "unidade": "UNIDADE", "quantidadeMeta": 100, "observacao": null}]
+}
+```
+
+O `eventoId` é único por mensagem: o consumidor guarda os que já processou para não avisar duas vezes se a mesma mensagem chegar de novo.
+
+### Endpoints da API Usuário
+
+| Método | Rota | Quem pode |
+|---|---|---|
+| GET | `/status` | público |
+| GET | `/me` | autenticado |
+| POST | `/inscricoes` `{"empresaUsername": "igreja.sao.jose"}` | DOADOR (a instituição é conferida na Auth API) |
+| GET | `/inscricoes/minhas` | DOADOR |
+| DELETE | `/inscricoes/{empresaUsername}` | DOADOR |
+| GET | `/empresas/{username}/seguidores` | a própria EMPRESA, ADMIN |
+| GET | `/mensageria/filas` | ADMIN (mensagens aguardando e consumidores de cada fila) |
+
+Inscrições de exemplo: `maria.souza` e `joao.lima` seguem `igreja.sao.jose`; `joao.lima` também segue `escola.esperanca`.
+
+Erros: `404` instituição inexistente, `409` já segue, `422` o usuário não é uma instituição (perfil EMPRESA), `403` empresa vendo seguidores de outra.
+
+### Testando a mensageria
+
+```bash
+# Token da igreja (Digest) e criação de uma campanha
+TOKEN_IGREJA=$(curl -s --digest -u igreja.sao.jose:Doacao@2026 -X POST $AUTH/auth/login \
+        | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+curl -X POST $DON/campanhas -H "Authorization: Bearer $TOKEN_IGREJA" -H "Content-Type: application/json" \
+  -d '{"titulo":"Páscoa solidária","descricao":"Chocolates","categoria":"ALIMENTOS",
+       "localEntrega":"Igreja São José, Rua das Flores 120","horarioEntrega":"Seg a sex",
+       "itens":[{"nome":"Ovo de Páscoa","unidade":"UNIDADE","quantidadeMeta":100}]}'
+
+# A mensagem aparece na fila (ou no painel do RabbitMQ, aba Queues)
+TOKEN_ADMIN=$(curl -s --digest -u admin:Doacao@2026 -X POST $AUTH/auth/login \
+        | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+curl -H "Authorization: Bearer $TOKEN_ADMIN" http://localhost:8083/mensageria/filas
+```
+
+### Deploy no Railway
+
+1. **RabbitMQ:** no projeto, *New → Docker Image* `rabbitmq:4-management`, com o nome de serviço `rabbitmq`. Variáveis `RABBITMQ_DEFAULT_USER` e `RABBITMQ_DEFAULT_PASS` (senha forte) e um volume em `/var/lib/rabbitmq`. Para abrir o painel, gere um domínio na porta `15672`.
+2. **Donations API:** acrescente
+   `RABBITMQ_URL=amqp://${{rabbitmq.RABBITMQ_DEFAULT_USER}}:${{rabbitmq.RABBITMQ_DEFAULT_PASS}}@${{rabbitmq.RAILWAY_PRIVATE_DOMAIN}}:5672`.
+3. **Banco da API Usuário:** *New → Database → PostgreSQL*.
+4. **API Usuário:** *New → GitHub Repo*, mesmo repositório, *Root Directory* `usuario-api` (usa o `Dockerfile` da pasta). Variáveis: `DB_URL=jdbc:postgresql://<host>:<porta>/<banco>`, `DB_USERNAME`, `DB_PASSWORD` (do Postgres do passo 3), `RABBITMQ_URL` (igual ao passo 2), `AUTH_API_URL=https://auth-api-production-7a68.up.railway.app` e `JWT_SECRET` (o mesmo das outras APIs). Gere um domínio público.
+5. Confira `/status` da API Usuário e, logado como admin, `/mensageria/filas`.
+
+---
+
 ## Estrutura do repositório
 
 ```
@@ -426,24 +529,34 @@ auth-digest/
 ├── src/main/java/.../authdonation      Auth API
 │   ├── controller/   AuthController (login, registro), SessaoController (logout, sessão, usuários)
 │   ├── service/      DigestService, JwtService, SessaoService, UsuarioService
-│   ├── dto/  model/  repository/  exception/
+│   └── dto/  model/  repository/  exception/
 ├── src/main/resources/db/migration     V1..V8 (perfis, usuários, nonces, tokens revogados, usuários demo)
 ├── Dockerfile  docker-compose.yml  .env.example
-└── donations-api/                      Donations API
-    ├── src/main/java/.../donations
-    │   ├── config/       WebConfig (registra o interceptador), OpenApiConfig
-    │   ├── controller/   CampanhaController, DoacaoController, UsuarioController
-    │   ├── security/     AutenticacaoInterceptor, JwtValidador, VerificadorSessaoAuthApi, RateLimiter
-    │   ├── integration/  AuthApiClient
-    │   ├── service/      CampanhaService, DoacaoService, ResponsavelService
-    │   └── dto/  model/  repository/  exception/
-    ├── src/main/resources/db/migration V1..V6 (campanhas, itens, doações e dados de exemplo)
+├── donations-api/                      Donations API (lado da instituição)
+│   ├── src/main/java/.../donations
+│   │   ├── config/       WebConfig (registra o interceptador), OpenApiConfig, RabbitConfig
+│   │   ├── controller/   CampanhaController, DoacaoController, UsuarioController
+│   │   ├── security/     AutenticacaoInterceptor, JwtValidador, VerificadorSessaoAuthApi, RateLimiter
+│   │   ├── integration/  AuthApiClient
+│   │   ├── mensageria/   CampanhaPublicadaEvento, PublicadorEventos (publica no RabbitMQ)
+│   │   ├── service/      CampanhaService, DoacaoService, ResponsavelService
+│   │   └── dto/  model/  repository/  exception/
+│   ├── src/main/resources/db/migration V1..V6 (campanhas, itens, doações e dados de exemplo)
+│   └── Dockerfile  .env.example
+└── usuario-api/                        API Usuário (lado do doador)
+    ├── src/main/java/.../usuarios
+    │   ├── controller/   InscricaoController, MensageriaController, UsuarioController
+    │   ├── mensageria/   RabbitConfig (exchange, fila, fila de erros), DeclaracaoFilas, CampanhaPublicadaEvento
+    │   ├── security/     mesmo interceptador e validação de JWT da Donations API
+    │   ├── service/      InscricaoService
+    │   └── dto/  model/  repository/  exception/  integration/
+    ├── src/main/resources/db/migration V1..V2 (inscrições e dados de exemplo)
     └── Dockerfile  .env.example
 ```
 
 ## Equipe
 
-| Integrante | Responsabilidade principal |
+| Integrante 
 |---|---|
-| Luis Eduardo | Auth API: modelo de usuários, HTTP Digest, emissão do JWT |
-| Thiago Mattos | Donations API, integração entre as APIs, logout e sessão, documentação |
+| Luis Eduardo | 
+| Thiago Mattos | 

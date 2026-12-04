@@ -7,6 +7,7 @@ import com.integracao.trabalho.donations.dto.ItemRequest;
 import com.integracao.trabalho.donations.dto.ItemResponse;
 import com.integracao.trabalho.donations.dto.ResponsavelResponse;
 import com.integracao.trabalho.donations.exception.ApiException;
+import com.integracao.trabalho.donations.mensageria.CampanhaPublicadaEvento;
 import com.integracao.trabalho.donations.model.Campanha;
 import com.integracao.trabalho.donations.model.CategoriaCampanha;
 import com.integracao.trabalho.donations.model.ItemCampanha;
@@ -17,6 +18,7 @@ import com.integracao.trabalho.donations.repository.DoacaoRepository;
 import com.integracao.trabalho.donations.repository.TotalPorItem;
 import com.integracao.trabalho.donations.security.TipoPerfil;
 import com.integracao.trabalho.donations.security.UsuarioAutenticado;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,12 +32,14 @@ public class CampanhaService {
     private final CampanhaRepository campanhaRepository;
     private final DoacaoRepository doacaoRepository;
     private final ResponsavelService responsavelService;
+    private final ApplicationEventPublisher eventos;
 
     public CampanhaService(CampanhaRepository campanhaRepository, DoacaoRepository doacaoRepository,
-                           ResponsavelService responsavelService) {
+                           ResponsavelService responsavelService, ApplicationEventPublisher eventos) {
         this.campanhaRepository = campanhaRepository;
         this.doacaoRepository = doacaoRepository;
         this.responsavelService = responsavelService;
+        this.eventos = eventos;
     }
 
     @Transactional(readOnly = true)
@@ -54,7 +58,11 @@ public class CampanhaService {
         return paraResponse(buscarEntidade(id), usuario);
     }
 
-    /** EMPRESA cria a campanha já com a lista de itens pedidos. */
+    /**
+     * EMPRESA cria a campanha já com a lista de itens pedidos.
+     * Depois do commit, o evento "campanha.publicada" vai para o RabbitMQ (ver PublicadorEventos),
+     * e quem segue a empresa é avisado pela API Usuário.
+     */
     @Transactional
     public CampanhaResponse criar(CampanhaRequest request, UsuarioAutenticado usuario) {
         Campanha campanha = new Campanha(request.titulo(), request.descricao(), request.categoria(),
@@ -62,7 +70,9 @@ public class CampanhaService {
         for (ItemRequest item : request.itens()) {
             campanha.adicionarItem(item.nome(), item.unidade(), item.quantidadeMeta(), item.observacao());
         }
-        return paraResponse(campanhaRepository.save(campanha), usuario);
+        Campanha salva = campanhaRepository.save(campanha);
+        eventos.publishEvent(CampanhaPublicadaEvento.de(salva));
+        return paraResponse(salva, usuario);
     }
 
     /** ADMIN edita qualquer campanha; EMPRESA só as suas. */
