@@ -24,6 +24,7 @@ public class UsuarioController {
             case ADMIN -> List.of("Ver todas as doações com nome e telefone dos doadores",
                     "Editar e excluir qualquer campanha", "Confirmar entrega ou cancelar qualquer doação");
             case EMPRESA -> List.of("Criar campanhas e a lista de itens pedidos", "Editar as próprias campanhas",
+                    "Enviar avisos do que está precisando para quem segue a instituição",
                     "Ver doações recebidas e confirmar entregas (doações anônimas sem nome e telefone)");
             case DOADOR -> List.of("Prometer doações de itens para campanhas ativas",
                     "Ver o próprio histórico de doações", "Cancelar doações ainda não entregues");

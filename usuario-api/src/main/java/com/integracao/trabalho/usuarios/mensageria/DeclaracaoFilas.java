@@ -28,23 +28,23 @@ public class DeclaracaoFilas implements ApplicationRunner {
     private final AmqpAdmin admin;
     private final TopicExchange eventosExchange;
     private final DirectExchange deadLetterExchange;
-    private final Queue filaCampanhaPublicada;
-    private final Queue filaCampanhaPublicadaErros;
-    private final Binding bindingCampanhaPublicada;
-    private final Binding bindingCampanhaPublicadaErros;
+    private final Queue filaNotificacoes;
+    private final Queue filaNotificacoesErros;
+    private final Binding bindingNotificacoes;
+    private final Binding bindingNotificacoesErros;
 
     public DeclaracaoFilas(AmqpAdmin admin, TopicExchange eventosExchange, DirectExchange deadLetterExchange,
-                           @Qualifier("filaCampanhaPublicada") Queue filaCampanhaPublicada,
-                           @Qualifier("filaCampanhaPublicadaErros") Queue filaCampanhaPublicadaErros,
-                           @Qualifier("bindingCampanhaPublicada") Binding bindingCampanhaPublicada,
-                           @Qualifier("bindingCampanhaPublicadaErros") Binding bindingCampanhaPublicadaErros) {
+                           @Qualifier("filaNotificacoes") Queue filaNotificacoes,
+                           @Qualifier("filaNotificacoesErros") Queue filaNotificacoesErros,
+                           @Qualifier("bindingNotificacoes") Binding bindingNotificacoes,
+                           @Qualifier("bindingNotificacoesErros") Binding bindingNotificacoesErros) {
         this.admin = admin;
         this.eventosExchange = eventosExchange;
         this.deadLetterExchange = deadLetterExchange;
-        this.filaCampanhaPublicada = filaCampanhaPublicada;
-        this.filaCampanhaPublicadaErros = filaCampanhaPublicadaErros;
-        this.bindingCampanhaPublicada = bindingCampanhaPublicada;
-        this.bindingCampanhaPublicadaErros = bindingCampanhaPublicadaErros;
+        this.filaNotificacoes = filaNotificacoes;
+        this.filaNotificacoesErros = filaNotificacoesErros;
+        this.bindingNotificacoes = bindingNotificacoes;
+        this.bindingNotificacoesErros = bindingNotificacoesErros;
     }
 
     @Override
@@ -52,11 +52,11 @@ public class DeclaracaoFilas implements ApplicationRunner {
         try {
             admin.declareExchange(eventosExchange);
             admin.declareExchange(deadLetterExchange);
-            admin.declareQueue(filaCampanhaPublicadaErros);
-            admin.declareQueue(filaCampanhaPublicada);
-            admin.declareBinding(bindingCampanhaPublicadaErros);
-            admin.declareBinding(bindingCampanhaPublicada);
-            log.info("RabbitMQ pronto: fila {} ligada à exchange {}", filaCampanhaPublicada.getName(),
+            admin.declareQueue(filaNotificacoesErros);
+            admin.declareQueue(filaNotificacoes);
+            admin.declareBinding(bindingNotificacoesErros);
+            admin.declareBinding(bindingNotificacoes);
+            log.info("RabbitMQ pronto: fila {} ligada à exchange {}", filaNotificacoes.getName(),
                     eventosExchange.getName());
         } catch (AmqpException e) {
             log.warn("RabbitMQ indisponível na inicialização ({}). As filas serão criadas quando a conexão voltar",

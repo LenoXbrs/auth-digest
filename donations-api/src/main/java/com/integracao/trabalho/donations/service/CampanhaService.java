@@ -60,8 +60,8 @@ public class CampanhaService {
 
     /**
      * EMPRESA cria a campanha já com a lista de itens pedidos.
-     * Depois do commit, o evento "campanha.publicada" vai para o RabbitMQ (ver PublicadorEventos),
-     * e quem segue a empresa é avisado pela API Usuário.
+     * Depois do commit, o evento "campanha.publicada" vai para o RabbitMQ com a chave empresa.{id}.campanha
+     * (ver PublicadorEventos), e quem segue a empresa é avisado pela API Usuário.
      */
     @Transactional
     public CampanhaResponse criar(CampanhaRequest request, UsuarioAutenticado usuario) {
@@ -71,7 +71,7 @@ public class CampanhaService {
             campanha.adicionarItem(item.nome(), item.unidade(), item.quantidadeMeta(), item.observacao());
         }
         Campanha salva = campanhaRepository.save(campanha);
-        eventos.publishEvent(CampanhaPublicadaEvento.de(salva));
+        eventos.publishEvent(CampanhaPublicadaEvento.de(salva, usuario.id()));
         return paraResponse(salva, usuario);
     }
 

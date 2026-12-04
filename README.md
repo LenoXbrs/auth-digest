@@ -8,7 +8,7 @@ Sistema de **campanhas de doação de itens** (alimentos, roupas, material escol
 Cliente (curl, Postman, Swagger)
    │ 1. POST /auth/login  (HTTP Digest)         │ 3. Authorization: Bearer <JWT>
    ▼                                            ▼
-Auth API :8081  ◄── 4. GET /auth/sessao ─────  Donations API :8082 ── 6. "campanha.publicada" ──► RabbitMQ
+Auth API :8081  ◄── 4. GET /auth/sessao ─────  Donations API :8082 ── 6. "empresa.{id}.*" ──►  RabbitMQ
    │            ◄── 5. GET /auth/usuarios/{u} ─      │                                              │
  auth_db           (repassando o JWT)          donations_db                                         │ 7. fila
    │                                                                                                ▼
@@ -224,7 +224,7 @@ As APIs funcionam localmente sem configurar nada (os padrões apontam para `loca
 | `RATE_LIMIT_POR_MINUTO` | Donations | `60` | Limite por usuário |
 | `RABBITMQ_URL` | Donations, Usuário | `amqp://guest:guest@localhost:5672` | Conexão com o RabbitMQ (`amqp://usuario:senha@host:5672`) |
 | `MENSAGERIA_EXCHANGE` | Donations, Usuário | `doamais.eventos` | Exchange (topic) onde os eventos são publicados |
-| `MENSAGERIA_FILA` | Usuário | `usuario-api.campanha-publicada` | Fila da API Usuário |
+| `MENSAGERIA_FILA` | Usuário | `usuario-api.notificacoes` | Fila da API Usuário (ligada a `empresa.#`) |
 
 A API Usuário usa as mesmas variáveis da Donations API para banco, Auth API, JWT e rate limiting (porta padrão `8083`, banco `usuario_db`).
 
@@ -274,6 +274,7 @@ Senha de todos: **`Doacao@2026`**
 | GET | `/doacoes/{id}` | doador, EMPRESA responsável, ADMIN |
 | PATCH | `/doacoes/{id}/entregue` | EMPRESA responsável, ADMIN |
 | PATCH | `/doacoes/{id}/cancelar` | doador, ADMIN |
+| POST | `/avisos` | EMPRESA (avisa os seguidores do que está precisando; responde `202`) |
 
 ### Como autenticar em cada endpoint protegido
 
@@ -432,7 +433,7 @@ Sugestão gratuita: bancos no **Neon** e as duas APIs no **Render**, ambos com o
 
 ### O que muda para o usuário
 
-O doador **segue** as instituições que quer acompanhar. Quando uma delas publica uma campanha, a Donations API avisa pelo RabbitMQ, e a API Usuário cria um aviso para **cada seguidor**, com o que a instituição precisa e o local de entrega.
+O doador **segue** as instituições que quer acompanhar, como o sininho do YouTube. Quando uma delas publica uma campanha, ou manda um aviso avulso pelo `POST /avisos` ("faltam cobertores"), a Donations API publica um evento no RabbitMQ e a API Usuário cria uma **notificação para cada seguidor**, com o que a instituição precisa e o local de entrega.
 
 ### Por que um broker (e não uma chamada REST)
 
@@ -450,13 +451,17 @@ REST continua onde a resposta é necessária na hora: login, consultas e confer�
 | Peça | Nome | Quem declara |
 |---|---|---|
 | Exchange (topic, durável) | `doamais.eventos` | Donations API e API Usuário |
-| Routing key | `campanha.publicada` | Donations API, ao criar uma campanha |
-| Fila (durável) | `usuario-api.campanha-publicada` | API Usuário |
-| Fila de erros (dead letter) | `usuario-api.campanha-publicada.dlq`, via exchange `doamais.eventos.dlx` | API Usuário |
+| Routing key | `empresa.{id}.campanha` | Donations API, ao criar uma campanha |
+| Routing key | `empresa.{id}.aviso` | Donations API, no `POST /avisos` |
+| Fila (durável) | `usuario-api.notificacoes`, ligada com `empresa.#` | API Usuário |
+| Fila de erros (dead letter) | `usuario-api.notificacoes.dlq`, via exchange `doamais.eventos.dlx` | API Usuário |
+
+Cada instituição tem o **seu tópico** (`empresa.{id}.*`, com o id numérico, porque o ponto do username quebraria a separação de palavras do topic). Não existe fila por usuário: a API Usuário tem **uma fila** que recebe os eventos de todas as empresas, e quem decide os destinatários é a tabela `inscricoes`. Outro serviço pode assinar só uma empresa (`empresa.2.#`) ou só os avisos (`empresa.*.aviso`) sem mudar a Donations API.
 
 1. `POST /campanhas` salva a campanha. **Depois do commit** (`@TransactionalEventListener(AFTER_COMMIT)`), o `PublicadorEventos` envia o evento em JSON. Se o RabbitMQ estiver fora do ar, a campanha continua criada e o erro vai para o log.
-2. A exchange entrega a mensagem a todas as filas ligadas à chave `campanha.publicada`.
-3. A API Usuário consome a fila. Uma mensagem que falhar 3 vezes vai para a fila de erros, em vez de travar as outras.
+2. `POST /avisos` confere que a campanha citada (opcional) é da própria empresa e publica na hora. Se o RabbitMQ estiver fora do ar, responde `503`, porque o aviso não tem outro lugar onde ficar guardado.
+3. A exchange entrega a mensagem à fila `usuario-api.notificacoes`.
+4. O `ConsumidorNotificacoes` grava uma linha em `notificacoes` para cada seguidor, num único `INSERT ... SELECT FROM inscricoes`. Uma mensagem que falhar 3 vezes vai para a fila de erros; uma mensagem sem `eventoId`, empresa ou título vai direto para lá.
 
 Conteúdo do evento (`CampanhaPublicadaEvento`):
 
@@ -476,7 +481,14 @@ Conteúdo do evento (`CampanhaPublicadaEvento`):
 }
 ```
 
-O `eventoId` é único por mensagem: o consumidor guarda os que já processou para não avisar duas vezes se a mesma mensagem chegar de novo.
+O evento também leva `empresaId`. O aviso (`aviso.publicado`) tem o mesmo formato, com `mensagem` no lugar de `descricao` e `campanhaId`/`itens` opcionais:
+
+```json
+{"titulo": "Faltam cobertores", "mensagem": "A noite vai ser fria", "campanhaId": 5,
+ "itens": [{"nome": "Cobertor", "unidade": "UNIDADE", "quantidadeMeta": 30}]}
+```
+
+O `eventoId` é único por mensagem e a tabela `notificacoes` tem `UNIQUE (evento_id, doador_username)` com `ON CONFLICT DO NOTHING`: se a mesma mensagem chegar de novo, ninguém é notificado duas vezes.
 
 ### Endpoints da API Usuário
 
@@ -488,6 +500,10 @@ O `eventoId` é único por mensagem: o consumidor guarda os que já processou pa
 | GET | `/inscricoes/minhas` | DOADOR |
 | DELETE | `/inscricoes/{empresaUsername}` | DOADOR |
 | GET | `/empresas/{username}/seguidores` | a própria EMPRESA, ADMIN |
+| GET | `/notificacoes?naoLidas=false` | DOADOR (as 100 mais recentes) |
+| GET | `/notificacoes/nao-lidas` | DOADOR (`{"naoLidas": 3}`, o número do sininho) |
+| PATCH | `/notificacoes/{id}/lida` | DOADOR (só as próprias; `404` nas dos outros) |
+| PATCH | `/notificacoes/lidas` | DOADOR (`{"marcadas": 3}`) |
 | GET | `/mensageria/filas` | ADMIN (mensagens aguardando e consumidores de cada fila) |
 
 Inscrições de exemplo: `maria.souza` e `joao.lima` seguem `igreja.sao.jose`; `joao.lima` também segue `escola.esperanca`.
@@ -505,7 +521,16 @@ curl -X POST $DON/campanhas -H "Authorization: Bearer $TOKEN_IGREJA" -H "Content
        "localEntrega":"Igreja São José, Rua das Flores 120","horarioEntrega":"Seg a sex",
        "itens":[{"nome":"Ovo de Páscoa","unidade":"UNIDADE","quantidadeMeta":100}]}'
 
-# A mensagem aparece na fila (ou no painel do RabbitMQ, aba Queues)
+# Aviso avulso para os seguidores
+curl -X POST $DON/avisos -H "Authorization: Bearer $TOKEN_IGREJA" -H "Content-Type: application/json"   -d '{"titulo":"Faltam cobertores","mensagem":"A noite vai ser fria"}'
+
+# O sininho da maria (que segue a igreja)
+TOKEN_MARIA=$(curl -s --digest -u maria.souza:Doacao@2026 -X POST $AUTH/auth/login \
+        | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+curl -H "Authorization: Bearer $TOKEN_MARIA" http://localhost:8083/notificacoes/nao-lidas
+curl -H "Authorization: Bearer $TOKEN_MARIA" http://localhost:8083/notificacoes
+
+# Filas (ou no painel do RabbitMQ, aba Queues)
 TOKEN_ADMIN=$(curl -s --digest -u admin:Doacao@2026 -X POST $AUTH/auth/login \
         | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
 curl -H "Authorization: Bearer $TOKEN_ADMIN" http://localhost:8083/mensageria/filas

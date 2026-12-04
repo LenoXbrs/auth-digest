@@ -23,7 +23,7 @@ public class MensageriaController {
     private final AmqpAdmin admin;
     private final String fila;
 
-    public MensageriaController(AmqpAdmin admin, @Value("${mensageria.fila-campanha-publicada}") String fila) {
+    public MensageriaController(AmqpAdmin admin, @Value("${mensageria.fila-notificacoes}") String fila) {
         this.admin = admin;
         this.fila = fila;
     }

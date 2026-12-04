@@ -24,7 +24,8 @@ public class UsuarioController {
             case ADMIN -> List.of("Ver quantos seguidores qualquer instituição tem");
             case EMPRESA -> List.of("Ver quantas pessoas seguem a sua instituição");
             case DOADOR -> List.of("Seguir e deixar de seguir instituições",
-                    "Receber aviso quando uma instituição seguida publicar uma campanha");
+                    "Receber notificação quando uma instituição seguida publicar uma campanha ou um aviso",
+                    "Ver e marcar como lidas as próprias notificações");
         };
         return new UsuarioLogadoResponse(usuario.username(), usuario.id(), usuario.email(), usuario.perfil(),
                 usuario.expiraEm(), permissoes);

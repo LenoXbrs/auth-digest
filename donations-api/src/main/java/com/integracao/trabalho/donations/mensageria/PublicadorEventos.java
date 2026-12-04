@@ -1,5 +1,6 @@
 package com.integracao.trabalho.donations.mensageria;
 
+import com.integracao.trabalho.donations.exception.IntegracaoExternaException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
@@ -34,12 +35,27 @@ public class PublicadorEventos {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void campanhaPublicada(CampanhaPublicadaEvento evento) {
         try {
-            rabbitTemplate.convertAndSend(exchange, CampanhaPublicadaEvento.ROUTING_KEY, evento);
-            log.info("Evento {} publicado na exchange {} (campanha {}, empresa {})",
-                    evento.eventoId(), exchange, evento.campanhaId(), evento.empresaUsername());
+            rabbitTemplate.convertAndSend(exchange, evento.routingKey(), evento);
+            log.info("Evento {} publicado na exchange {} com a chave {} (campanha {})",
+                    evento.eventoId(), exchange, evento.routingKey(), evento.campanhaId());
         } catch (AmqpException e) {
             log.error("Não foi possível publicar o evento da campanha {} no RabbitMQ: {}",
                     evento.campanhaId(), e.getMessage());
+        }
+    }
+
+    /**
+     * Diferente da campanha, o aviso só existe para ser entregue: se o RabbitMQ estiver fora do ar,
+     * a empresa recebe 503 e pode tentar de novo.
+     */
+    public void avisoPublicado(AvisoPublicadoEvento evento) {
+        try {
+            rabbitTemplate.convertAndSend(exchange, evento.routingKey(), evento);
+            log.info("Aviso {} publicado na exchange {} com a chave {}", evento.eventoId(), exchange,
+                    evento.routingKey());
+        } catch (AmqpException e) {
+            throw new IntegracaoExternaException("RabbitMQ",
+                    "Não foi possível enviar o aviso agora. Tente novamente em instantes", e);
         }
     }
 }

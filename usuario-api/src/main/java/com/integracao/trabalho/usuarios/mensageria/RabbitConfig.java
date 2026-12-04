@@ -16,19 +16,26 @@ import org.springframework.context.annotation.Configuration;
 /**
  * RabbitMQ do lado de quem consome.
  * <pre>
- * Donations API ──"campanha.publicada"──► exchange doamais.eventos (topic)
- *                                              │ binding "campanha.publicada"
+ * Donations API ──"empresa.{id}.campanha" / "empresa.{id}.aviso"──► exchange doamais.eventos (topic)
+ *                                              │ binding "empresa.#"
  *                                              ▼
- *                              fila usuario-api.campanha-publicada ──(erro)──► doamais.eventos.dlx
- *                                              │                                     │
- *                                       consumidor (alertas)              fila ...campanha-publicada.dlq
+ *                              fila usuario-api.notificacoes ──(erro)──► doamais.eventos.dlx
+ *                                              │                               │
+ *                           ConsumidorNotificacoes                 fila ...notificacoes.dlq
  * </pre>
+ * Cada empresa publica no próprio "tópico" (routing key com o id dela), sem criar nada no broker.
+ * Uma fila só recebe as mensagens de todas as empresas; quem decide quais doadores são avisados
+ * é a tabela de inscrições, não o RabbitMQ.
+ * <p>
  * A fila é durável: se a API Usuário estiver fora do ar, as mensagens esperam nela.
  * Mensagens que derem erro ao processar vão para a fila de erros (dead letter queue)
  * em vez de travar a fila principal ou sumir.
  */
 @Configuration
 public class RabbitConfig {
+
+    /** Todos os eventos de todas as empresas: empresa.1.campanha, empresa.2.aviso... */
+    public static final String CHAVE_EVENTOS_EMPRESAS = "empresa.#";
 
     /** Mesma exchange que a Donations API usa para publicar (declarar dos dois lados é seguro). */
     @Bean
@@ -43,8 +50,8 @@ public class RabbitConfig {
     }
 
     @Bean
-    public Queue filaCampanhaPublicada(@Value("${mensageria.fila-campanha-publicada}") String nome,
-                                       DirectExchange deadLetterExchange) {
+    public Queue filaNotificacoes(@Value("${mensageria.fila-notificacoes}") String nome,
+                                  DirectExchange deadLetterExchange) {
         return QueueBuilder.durable(nome)
                 .deadLetterExchange(deadLetterExchange.getName())
                 .deadLetterRoutingKey(nome + ".dlq")
@@ -52,28 +59,31 @@ public class RabbitConfig {
     }
 
     @Bean
-    public Queue filaCampanhaPublicadaErros(@Value("${mensageria.fila-campanha-publicada}") String nome) {
+    public Queue filaNotificacoesErros(@Value("${mensageria.fila-notificacoes}") String nome) {
         return QueueBuilder.durable(nome + ".dlq").build();
     }
 
-    /** "Assina" o evento: tudo o que for publicado com a chave campanha.publicada cai na nossa fila. */
     @Bean
-    public Binding bindingCampanhaPublicada(@Qualifier("filaCampanhaPublicada") Queue filaCampanhaPublicada,
-                                            TopicExchange eventosExchange) {
-        return BindingBuilder.bind(filaCampanhaPublicada).to(eventosExchange).with("campanha.publicada");
+    public Binding bindingNotificacoes(@Qualifier("filaNotificacoes") Queue filaNotificacoes,
+                                       TopicExchange eventosExchange) {
+        return BindingBuilder.bind(filaNotificacoes).to(eventosExchange).with(CHAVE_EVENTOS_EMPRESAS);
     }
 
     @Bean
-    public Binding bindingCampanhaPublicadaErros(
-            @Qualifier("filaCampanhaPublicadaErros") Queue filaCampanhaPublicadaErros,
-            DirectExchange deadLetterExchange) {
-        return BindingBuilder.bind(filaCampanhaPublicadaErros).to(deadLetterExchange)
-                .with(filaCampanhaPublicadaErros.getName());
+    public Binding bindingNotificacoesErros(@Qualifier("filaNotificacoesErros") Queue filaNotificacoesErros,
+                                            DirectExchange deadLetterExchange) {
+        return BindingBuilder.bind(filaNotificacoesErros).to(deadLetterExchange)
+                .with(filaNotificacoesErros.getName());
     }
 
-    /** JSON (Jackson 3): o @RabbitListener converte a mensagem direto para CampanhaPublicadaEvento. */
+    /**
+     * JSON (Jackson 3). A mensagem chega com o nome da classe da Donations API no cabeçalho __TypeId__;
+     * sempre convertendo para o tipo do parâmetro do @RabbitListener, este serviço não depende dele.
+     */
     @Bean
     public MessageConverter conversorJson() {
-        return new JacksonJsonMessageConverter();
+        JacksonJsonMessageConverter conversor = new JacksonJsonMessageConverter();
+        conversor.setAlwaysConvertToInferredType(true);
+        return conversor;
     }
 }
