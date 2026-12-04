@@ -10,6 +10,7 @@ import com.integracao.trabalho.donations.exception.ApiException;
 import com.integracao.trabalho.donations.mensageria.CampanhaPublicadaEvento;
 import com.integracao.trabalho.donations.model.Campanha;
 import com.integracao.trabalho.donations.model.CategoriaCampanha;
+import com.integracao.trabalho.donations.model.Instituicao;
 import com.integracao.trabalho.donations.model.ItemCampanha;
 import com.integracao.trabalho.donations.model.StatusCampanha;
 import com.integracao.trabalho.donations.model.StatusDoacao;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class CampanhaService {
@@ -33,13 +35,16 @@ public class CampanhaService {
     private final DoacaoRepository doacaoRepository;
     private final ResponsavelService responsavelService;
     private final ApplicationEventPublisher eventos;
+    private final InstituicaoService instituicaoService;
 
     public CampanhaService(CampanhaRepository campanhaRepository, DoacaoRepository doacaoRepository,
-                           ResponsavelService responsavelService, ApplicationEventPublisher eventos) {
+                           ResponsavelService responsavelService, ApplicationEventPublisher eventos,
+                           InstituicaoService instituicaoService) {
         this.campanhaRepository = campanhaRepository;
         this.doacaoRepository = doacaoRepository;
         this.responsavelService = responsavelService;
         this.eventos = eventos;
+        this.instituicaoService = instituicaoService;
     }
 
     @Transactional(readOnly = true)
@@ -65,8 +70,17 @@ public class CampanhaService {
      */
     @Transactional
     public CampanhaResponse criar(CampanhaRequest request, UsuarioAutenticado usuario) {
+        Optional<Instituicao> instituicao = instituicaoService.buscarEntidade(usuario.username());
+        String localEntrega = preenchido(request.localEntrega())
+                .or(() -> instituicao.map(Instituicao::localEntregaPadrao))
+                .orElseThrow(() -> ApiException.naoProcessavel("Informe localEntrega ou cadastre o endereço da "
+                        + "instituição em PUT /instituicoes/minha"));
+        String horarioEntrega = preenchido(request.horarioEntrega())
+                .or(() -> instituicao.map(Instituicao::getHorarioAtendimento))
+                .orElseThrow(() -> ApiException.naoProcessavel("Informe horarioEntrega ou cadastre o horário de "
+                        + "atendimento da instituição em PUT /instituicoes/minha"));
         Campanha campanha = new Campanha(request.titulo(), request.descricao(), request.categoria(),
-                usuario.username(), request.localEntrega(), request.horarioEntrega());
+                usuario.username(), localEntrega, horarioEntrega);
         for (ItemRequest item : request.itens()) {
             campanha.adicionarItem(item.nome(), item.unidade(), item.quantidadeMeta(), item.observacao());
         }
@@ -120,6 +134,10 @@ public class CampanhaService {
         }
         campanha.getItens().remove(item);
         return paraResponse(campanhaRepository.saveAndFlush(campanha), usuario);
+    }
+
+    private static Optional<String> preenchido(String valor) {
+        return valor == null || valor.isBlank() ? Optional.empty() : Optional.of(valor.trim());
     }
 
     Campanha buscarEntidade(Long id) {

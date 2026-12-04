@@ -20,10 +20,10 @@ public record CampanhaRequest(
         @NotNull
         CategoriaCampanha categoria,
 
-        @NotBlank @Size(max = 255)
+        @Size(max = 255)
         String localEntrega,
 
-        @NotBlank @Size(max = 150)
+        @Size(max = 150)
         String horarioEntrega,
 
         @NotEmpty @Size(max = 30)
